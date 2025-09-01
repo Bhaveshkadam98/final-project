@@ -56,6 +56,7 @@ function App() {
           <Route path="/" element={<Home />}>
             <Route index element={<Home />} />
           </Route>
+          <Route path="/firebase-auth-test" element={<TestFirebaseAuth />} />
         </Routes>
       </BrowserRouter>
     </div>
