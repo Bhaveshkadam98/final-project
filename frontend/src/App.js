@@ -4,6 +4,8 @@ import { Search, Upload, Play, Users, Star, ExternalLink, X, Github, Globe, Tag,
 import ProjectDetailsPage from './components/ProjectDetailsPage';
 import { AuthProvider, useAuth } from './components/AuthContext';
 import LoginModal from './components/LoginModal';
+import ProfileDropdown from './components/ProfileDropdown';
+import MyProjectsPage from './components/MyProjectsPage';
 import axios from 'axios';
 import "./App.css";
 
@@ -106,6 +108,7 @@ const DevTubeLanding = ({ projects, addProject }) => {
   const [activeCategory, setActiveCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [showUploadForm, setShowUploadForm] = useState(false);
+  const [currentView, setCurrentView] = useState('discover'); // 'discover' or 'myprojects'
   const navigate = useNavigate();
 
   // Test backend connection
@@ -128,6 +131,24 @@ const DevTubeLanding = ({ projects, addProject }) => {
     navigate(`/project/${project.id}`);
   };
 
+  const handleMyProjectsClick = () => {
+    setCurrentView('myprojects');
+  };
+
+  const handleBackToDiscover = () => {
+    setCurrentView('discover');
+  };
+
+  // Show My Projects page if requested
+  if (currentView === 'myprojects') {
+    return (
+      <MyProjectsPage 
+        onBack={handleBackToDiscover}
+        userProjects={projects}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-900 to-slate-800">
       <div className="flex">
@@ -137,6 +158,7 @@ const DevTubeLanding = ({ projects, addProject }) => {
             searchQuery={searchQuery}
             setSearchQuery={setSearchQuery}
             setShowUploadForm={setShowUploadForm}
+            onMyProjectsClick={handleMyProjectsClick}
           />
           <MainContent
             activeCategory={activeCategory}
@@ -174,7 +196,11 @@ const ProjectDetailsRoute = ({ projects }) => {
   };
 
   return (
-    <div>Project Details for ID: {id}</div>
+    <ProjectDetailsPage 
+      projectId={parseInt(id)} 
+      onNavigateBack={handleBack}
+      projects={projects}
+    />
   );
 };
 
@@ -221,8 +247,8 @@ const Sidebar = ({ activeCategory, setActiveCategory }) => {
 };
 
 // Header Component
-const Header = ({ searchQuery, setSearchQuery, setShowUploadForm }) => {
-  const { user, isAuthenticated, logout } = useAuth();
+const Header = ({ searchQuery, setSearchQuery, setShowUploadForm, onMyProjectsClick }) => {
+  const { user, isAuthenticated } = useAuth();
   const [showLoginModal, setShowLoginModal] = useState(false);
 
   return (
@@ -259,19 +285,7 @@ const Header = ({ searchQuery, setSearchQuery, setShowUploadForm }) => {
                   Upload Project
                 </button>
                 
-                <div className="flex items-center space-x-3">
-                  <div className="w-8 h-8 bg-gradient-to-r from-purple-600 to-pink-600 rounded-full flex items-center justify-center text-white text-sm font-bold">
-                    {user?.username?.split('').slice(0, 2).join('').toUpperCase() || user?.email?.split('').slice(0, 2).join('').toUpperCase() || 'U'}
-                  </div>
-                  <span className="text-white text-sm">{user?.username || user?.email}</span>
-                  <button
-                    onClick={logout}
-                    className="text-slate-400 hover:text-white transition-colors p-2"
-                    title="Sign Out"
-                  >
-                    <LogOut className="w-5 h-5" />
-                  </button>
-                </div>
+                <ProfileDropdown onMyProjectsClick={onMyProjectsClick} />
               </>
             ) : (
               <button
@@ -411,7 +425,8 @@ const UploadForm = ({ onClose, onSubmit }) => {
     githubUrl: '',
     liveUrl: '',
     tags: '',
-    visibility: 'public'
+    visibility: 'public',
+    thumbnail: ''
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -420,35 +435,57 @@ const UploadForm = ({ onClose, onSubmit }) => {
 
   const categories = ['Games', 'Student Tools', 'Blockchain', 'Cyber Security'];
 
+  // Default thumbnail URL
+  const defaultThumbnail = 'https://images.unsplash.com/photo-1461749280684-dccba630e2f6?w=400&h=200&fit=crop';
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.title || !formData.description || !isAuthenticated) return;
 
     setIsSubmitting(true);
     try {
+      const projectData = {
+        ...formData,
+        tags: formData.tags ? formData.tags.split(',').map(tag => tag.trim()) : [],
+        author: user?.username || user?.displayName || user?.email || 'Anonymous',
+        image: formData.thumbnail || defaultThumbnail,
+        thumbnail: formData.thumbnail || defaultThumbnail,
+        likes: 0,
+        views: 0,
+        createdAt: new Date().toISOString().split('T')[0]
+      };
+
       // Try backend first
       const response = await fetch(`${API_BASE}/projects`, {
         method: 'POST',
         headers: getAuthHeaders(),
-        body: JSON.stringify({
-          ...formData,
-          tags: formData.tags ? formData.tags.split(',').map(tag => tag.trim()) : []
-        })
+        body: JSON.stringify(projectData)
       });
 
       if (response.ok) {
         const newProject = await response.json();
         onClose();
+        // Optionally refresh the page or update state
+        window.location.reload();
       } else {
         throw new Error('Backend submission failed');
       }
     } catch (error) {
-      console.log('Falling back to local storage');
+      console.log('Falling back to local submission');
       // Fallback to local submission
-      onSubmit({
+      const projectData = {
         ...formData,
-        author: user?.username || user?.email || 'Anonymous'
-      });
+        id: Date.now(), // Simple ID generation for local projects
+        tags: formData.tags ? formData.tags.split(',').map(tag => tag.trim()) : [],
+        author: user?.username || user?.displayName || user?.email || 'Anonymous',
+        image: formData.thumbnail || defaultThumbnail,
+        thumbnail: formData.thumbnail || defaultThumbnail,
+        likes: 0,
+        views: 0,
+        createdAt: new Date().toISOString().split('T')[0]
+      };
+      
+      onSubmit(projectData);
     } finally {
       setIsSubmitting(false);
     }
@@ -525,6 +562,37 @@ const UploadForm = ({ onClose, onSubmit }) => {
             />
           </div>
 
+          <div>
+            <label className="block text-sm font-medium text-slate-300 mb-2">
+              Detailed Description
+            </label>
+            <textarea
+              name="detailed_description"
+              value={formData.detailed_description}
+              onChange={handleInputChange}
+              placeholder="Provide a comprehensive description with features, technical details, and implementation notes..."
+              rows={8}
+              className="w-full px-3 py-2 bg-slate-700/50 border border-slate-600 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-300 mb-2">
+              Thumbnail Image URL
+            </label>
+            <input
+              type="url"
+              name="thumbnail"
+              value={formData.thumbnail}
+              onChange={handleInputChange}
+              placeholder="https://example.com/image.jpg (optional - default will be used if empty)"
+              className="w-full px-3 py-2 bg-slate-700/50 border border-slate-600 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            />
+            <p className="text-slate-500 text-xs mt-1">
+              Leave empty to use default thumbnail
+            </p>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-slate-300 mb-2">
@@ -548,7 +616,7 @@ const UploadForm = ({ onClose, onSubmit }) => {
               </label>
               <input
                 type="text"
-                value={user?.username || user?.email || ''}
+                value={user?.username || user?.displayName || user?.email || ''}
                 disabled
                 className="w-full px-3 py-2 bg-slate-600/50 border border-slate-600 rounded-lg text-slate-300 cursor-not-allowed"
               />
@@ -660,12 +728,12 @@ function App() {
   const addProject = (newProject) => {
     const project = {
       ...newProject,
-      id: projects.length + 1,
-      likes: 0,
-      views: 0,
-      image: `https://images.unsplash.com/photo-1461749280684-dccba630e2f6?w=400&h=200&fit=crop`,
-      tags: newProject.tags ? newProject.tags.split(',').map(tag => tag.trim()) : [],
-      createdAt: new Date().toISOString().split('T')[0]
+      id: newProject.id || projects.length + 1,
+      likes: newProject.likes || 0,
+      views: newProject.views || 0,
+      image: newProject.image || newProject.thumbnail || 'https://images.unsplash.com/photo-1461749280684-dccba630e2f6?w=400&h=200&fit=crop',
+      tags: Array.isArray(newProject.tags) ? newProject.tags : (newProject.tags ? newProject.tags.split(',').map(tag => tag.trim()) : []),
+      createdAt: newProject.createdAt || new Date().toISOString().split('T')[0]
     };
     setProjects([project, ...projects]);
   };
