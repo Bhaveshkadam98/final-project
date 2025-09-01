@@ -33,6 +33,16 @@ const Home = () => {
           <img src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4" />
         </a>
         <p className="mt-5">Building something incredible ~!</p>
+        
+        {/* Add link to test Firebase Auth */}
+        <div className="mt-8">
+          <Link 
+            to="/firebase-auth-test" 
+            className="inline-block px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
+          >
+            🔥 Test Firebase Authentication
+          </Link>
+        </div>
       </header>
     </div>
   );
